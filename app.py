@@ -1,19 +1,22 @@
 import os
-import sqlite3
-from io import BytesIO
 from datetime import date
+from io import BytesIO
 
 import pandas as pd
 import streamlit as st
 
+from database_config import configure_database_environment
+
+
+st.set_page_config(page_title="نظام تكاليف المعدات", page_icon=":material/construction:", layout="wide")
+configure_database_environment(lambda: st.secrets)
+
 from auth import hash_password, verify_password
-from db import init_db, connect
+from db import IntegrityError, connect, init_db, read_sql_query
 from fleet_import import SOURCE_FILE, import_fleet_if_changed
 from reports import monthly_records, monthly_summary, operating_rates
 from company_print import build_company_form
 
-
-st.set_page_config(page_title="نظام تكاليف المعدات", page_icon=":material/construction:", layout="wide")
 
 init_db()
 startup_import = import_fleet_if_changed()
@@ -27,7 +30,7 @@ allow_initial_admin_setup = os.environ.get(
 
 def rows(table):
     con = connect()
-    data = pd.read_sql_query(f"SELECT * FROM {table}", con)
+    data = read_sql_query(f"SELECT * FROM {table}", con)
     con.close()
     return data
 
@@ -60,7 +63,7 @@ def equipment_options(project_id=None, include_legacy=False):
     con = connect()
     legacy_filter = "" if include_legacy else " AND source!='legacy'"
     if project_id is not None:
-        df = pd.read_sql_query(
+        df = read_sql_query(
             "SELECT id,equipment_code,name,equipment_type,model,license_no,plant_type,"
             "project_id,status,source FROM equipment "
             "WHERE project_id=?" + legacy_filter + " ORDER BY equipment_code",
@@ -68,7 +71,7 @@ def equipment_options(project_id=None, include_legacy=False):
             params=(project_id,),
         )
     else:
-        df = pd.read_sql_query(
+        df = read_sql_query(
             "SELECT id,equipment_code,name,equipment_type,model,license_no,plant_type,"
             "project_id,status,source FROM equipment "
             "WHERE 1=1" + legacy_filter + " ORDER BY equipment_code",
@@ -87,7 +90,7 @@ def project_options(include_legacy=False):
     legacy_filter = "" if include_legacy else " AND source!='legacy'"
     project_filter = " AND id=?" if scoped else ""
     params = (int(assigned_project_id),) if scoped else ()
-    df = pd.read_sql_query(
+    df = read_sql_query(
         "SELECT id,name,code,source FROM projects WHERE active=1"
         + legacy_filter + project_filter + " ORDER BY name",
         con,
@@ -503,7 +506,7 @@ def render_admin_page():
                         )
                         con.commit()
                         st.success("تمت إضافة المشروع.")
-                    except sqlite3.IntegrityError:
+                    except IntegrityError:
                         st.error("يوجد مشروع مسجل بهذا الاسم بالفعل.")
                     finally:
                         con.close()
@@ -534,7 +537,7 @@ def render_admin_page():
                             )
                             con.commit()
                             st.success("تم تحديث المشروع.")
-                        except sqlite3.IntegrityError:
+                        except IntegrityError:
                             st.error("يوجد مشروع آخر مسجل بهذا الاسم.")
                         finally:
                             con.close()
@@ -580,7 +583,7 @@ def render_admin_page():
                         )
                         con.commit()
                         st.success("تمت إضافة المعدة.")
-                    except sqlite3.IntegrityError:
+                    except IntegrityError:
                         st.error("كود المعدة مستخدم بالفعل.")
                     finally:
                         con.close()
@@ -693,7 +696,7 @@ def render_admin_page():
                                 )
                             con.commit()
                             st.success("تم تحديث المعدة وتسجيل حركة المشروع إن تغيّر.")
-                        except sqlite3.IntegrityError:
+                        except IntegrityError:
                             con.rollback()
                             st.error("كود المعدة مستخدم بالفعل.")
                         finally:
@@ -813,13 +816,13 @@ def render_admin_page():
                             if new_role != "admin"
                             else "تم إنشاء حساب مدير النظام."
                         )
-                    except sqlite3.IntegrityError:
+                    except IntegrityError:
                         st.error("اسم المستخدم مستخدم بالفعل.")
                     finally:
                         con.close()
 
         con = connect()
-        users = pd.read_sql_query(
+        users = read_sql_query(
             """
             SELECT u.id,u.username,u.display_name,u.role,u.active,
                    u.project_id,p.name project_name
@@ -997,10 +1000,10 @@ def render_review_page():
         ("operating_cards", "كارت التشغيل"),
     ]
     review_data = {
-        table: pd.read_sql_query(
+        table: read_sql_query(
             f"""
             SELECT * FROM {table}
-            WHERE (? IS NULL OR project_id=?)
+            WHERE (CAST(? AS BIGINT) IS NULL OR project_id=?)
             ORDER BY date DESC,id DESC
             """,
             con,
@@ -1246,7 +1249,7 @@ with tab_print:
             "كارت تشغيل": "operating_cards",
         }
         table = table_map[form_type]
-        df = pd.read_sql_query(
+        df = read_sql_query(
             f"SELECT * FROM {table} WHERE equipment_id=? AND substr(date,1,7)=? ORDER BY date,id",
             con,
             params=(eq_id, month),

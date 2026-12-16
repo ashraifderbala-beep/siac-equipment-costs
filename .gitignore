@@ -27,6 +27,7 @@ fleet_data.json
 *.xlsm
 *.xlsb
 ~$*
+!company_print_templates_clean.xlsx
 
 # Generated files, logs, backups, and test/tool caches
 *.log

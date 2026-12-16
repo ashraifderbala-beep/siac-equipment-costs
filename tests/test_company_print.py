@@ -3,7 +3,7 @@ from io import BytesIO
 
 from openpyxl import load_workbook
 
-from company_print import build_company_form
+from company_print import TEMPLATE_PATH, build_company_form
 
 
 EQUIPMENT = {
@@ -21,6 +21,15 @@ def workbook_for(form_type, records, month="2026-03"):
 
 
 class CompanyPrintTests(unittest.TestCase):
+    def test_bundled_template_and_download_have_no_external_workbook_links(self):
+        source = load_workbook(TEMPLATE_PATH, data_only=False)
+        self.assertEqual(source._external_links, [])
+        self.assertFalse(source.properties.creator)
+        self.assertFalse(source.properties.title)
+
+        downloaded = workbook_for("سولار-بنزين", [])
+        self.assertEqual(downloaded._external_links, [])
+
     def test_fuel_form_values_and_original_page_setup(self):
         workbook = workbook_for(
             "سولار-بنزين",

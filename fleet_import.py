@@ -4,7 +4,7 @@ import os
 from datetime import date
 from pathlib import Path
 
-from db import connect
+from db import IS_POSTGRES, connect
 
 
 SOURCE_FILE = Path(os.environ.get("FLEET_DATA_PATH", "fleet_data.json")).expanduser()
@@ -87,10 +87,12 @@ def import_fleet_if_changed(force=False):
 
     digest = hashlib.sha256(SOURCE_FILE.read_bytes()).hexdigest()
     con = connect()
+    con.execute("BEGIN")
     previous = con.execute(
         "SELECT value FROM app_meta WHERE key='fleet_source_sha256'"
     ).fetchone()
     if not force and previous and previous["value"] == digest:
+        con.rollback()
         con.close()
         return None
 
@@ -100,7 +102,6 @@ def import_fleet_if_changed(force=False):
     updated = 0
     moved = 0
     try:
-        con.execute("BEGIN")
         for record in records:
             project_id = None
             project_name = record["project_name"]
@@ -116,10 +117,10 @@ def import_fleet_if_changed(force=False):
                     )
                 else:
                     cursor = con.execute(
-                        "INSERT INTO projects(name,source) VALUES(?, 'fleet_master')",
+                        "INSERT INTO projects(name,source) VALUES(?, 'fleet_master') RETURNING id",
                         (project_name,),
                     )
-                    project_id = cursor.lastrowid
+                    project_id = cursor.fetchone()["id"]
                     created_projects += 1
 
             existing = con.execute(
@@ -186,10 +187,19 @@ def import_fleet_if_changed(force=False):
                 )
                 inserted += 1
 
-        con.execute(
-            "INSERT OR REPLACE INTO app_meta(key,value) VALUES('fleet_source_sha256',?)",
-            (digest,),
-        )
+        if IS_POSTGRES:
+            con.execute(
+                """
+                INSERT INTO app_meta(key,value) VALUES('fleet_source_sha256',?)
+                ON CONFLICT(key) DO UPDATE SET value=excluded.value
+                """,
+                (digest,),
+            )
+        else:
+            con.execute(
+                "INSERT OR REPLACE INTO app_meta(key,value) VALUES('fleet_source_sha256',?)",
+                (digest,),
+            )
         con.commit()
     except Exception:
         con.rollback()

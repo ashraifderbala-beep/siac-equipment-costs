@@ -10,7 +10,7 @@ from openpyxl.cell.cell import MergedCell
 TEMPLATE_PATH = Path(
     os.environ.get(
         "COMPANY_PRINT_TEMPLATE",
-        str(Path(__file__).with_name("company_print_templates.xlsx")),
+        str(Path(__file__).with_name("company_print_templates_clean.xlsx")),
     )
 ).expanduser()
 FORM_NAMES = {
@@ -258,7 +258,7 @@ def build_company_form(form_type, month, equipment, records):
 
     year, month_name = _month_values(month)
     records = _record_list(records)
-    workbook = load_workbook(TEMPLATE_PATH)
+    workbook = load_workbook(TEMPLATE_PATH, keep_links=False)
     sheet_name = FORM_NAMES[form_type]
     template_sheet = workbook[sheet_name]
     capacities = {
