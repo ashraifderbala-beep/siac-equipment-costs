@@ -383,29 +383,33 @@ with tab_entry:
                         st.success("تم حفظ حركة الوقود.")
 
             elif movement_type == "الزيوت والشحوم":
-                with st.form("oil_form"):
-                    c1, c2, c3 = st.columns(3)
-                    move_date = c1.date_input("التاريخ", value=date.today())
-                    item_type = c2.text_input("نوع الزيت / الشحم")
-                    purpose = c3.radio("الهدف", ["تزويد", "صيانة"], horizontal=True)
-                    c1, c2, c3 = st.columns(3)
-                    maintenance_type = c1.selectbox("بند الصيانة", ["A1","B1","A2","C","A3","B2","A4","D","مخصص"])
-                    source = c2.selectbox("جهة الصرف", ["المخزن","كارت توتال","محطة خارجية","أخرى"])
-                    issue_no = c3.text_input("رقم أمر الصرف")
-                    c1, c2, c3 = st.columns(3)
-                    quantity = c1.number_input("الكمية", min_value=0.0, step=0.1)
-                    unit_price = c2.number_input("سعر الوحدة", min_value=0.0, step=1.0)
-                    c3.metric("الإجمالي", f"{quantity * unit_price:,.2f}")
-                    if st.form_submit_button("حفظ الحركة", disabled=not can_enter):
-                        con = connect()
-                        con.execute(
-                            "INSERT INTO oils(equipment_id,project_id,date,item_type,purpose,maintenance_type,source,issue_no,quantity,unit_price,total,created_at) "
-                            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                            (equipment_id, project_id, str(move_date), item_type, purpose, maintenance_type, source, issue_no, quantity, unit_price, quantity * unit_price, str(date.today())),
-                        )
-                        con.commit()
-                        con.close()
-                        st.success("تم حفظ حركة الزيوت والشحوم.")
+                c1, c2, c3 = st.columns(3)
+                move_date = c1.date_input("التاريخ", value=date.today())
+                item_type = c2.text_input("نوع الزيت / الشحم")
+                purpose = c3.radio("الهدف", ["تزويد", "صيانة"], horizontal=True)
+                c1, c2, c3 = st.columns(3)
+                maintenance_type = c1.selectbox("بند الصيانة", ["A1","B1","A2","C","A3","B2","A4","D","مخصص"])
+                source = c2.selectbox("جهة الصرف", ["المخزن","كارت توتال","محطة خارجية","أخرى"])
+                issue_no = c3.text_input("رقم أمر الصرف")
+                c1, c2, c3 = st.columns(3)
+                quantity = c1.number_input("الكمية", min_value=0.0, step=0.1)
+                unit_price = c2.number_input("سعر الوحدة", min_value=0.0, step=1.0)
+                total = quantity * unit_price
+                c3.metric("الإجمالي", f"{total:,.2f}")
+                if st.button(
+                    "حفظ الحركة",
+                    key="save_oil_movement",
+                    disabled=not can_enter,
+                ):
+                    con = connect()
+                    con.execute(
+                        "INSERT INTO oils(equipment_id,project_id,date,item_type,purpose,maintenance_type,source,issue_no,quantity,unit_price,total,created_at) "
+                        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (equipment_id, project_id, str(move_date), item_type, purpose, maintenance_type, source, issue_no, quantity, unit_price, total, str(date.today())),
+                    )
+                    con.commit()
+                    con.close()
+                    st.success("تم حفظ حركة الزيوت والشحوم.")
 
             elif movement_type == "قطع الغيار والإصلاحات":
                 with st.form("parts_form"):
