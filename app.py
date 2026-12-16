@@ -12,7 +12,7 @@ st.set_page_config(page_title="نظام تكاليف المعدات", page_icon=
 configure_database_environment(lambda: st.secrets)
 
 from auth import hash_password, verify_password
-from db import IntegrityError, connect, init_db, read_sql_query
+from db import IS_POSTGRES, IntegrityError, connect, init_db, read_sql_query
 from fleet_import import SOURCE_FILE, import_fleet_if_changed
 from reports import monthly_records, monthly_summary, operating_rates
 from company_print import build_company_form
@@ -61,7 +61,7 @@ def equipment_options(project_id=None, include_legacy=False):
         project_id = int(assigned_project_id)
 
     con = connect()
-    legacy_filter = "" if include_legacy else " AND source!='legacy'"
+    legacy_filter = "" if include_legacy else " AND COALESCE(source,'')!='legacy'"
     if project_id is not None:
         df = read_sql_query(
             "SELECT id,equipment_code,name,equipment_type,model,license_no,plant_type,"
@@ -87,7 +87,7 @@ def project_options(include_legacy=False):
         return pd.DataFrame(columns=["id", "name", "code", "source"])
 
     con = connect()
-    legacy_filter = "" if include_legacy else " AND source!='legacy'"
+    legacy_filter = "" if include_legacy else " AND COALESCE(source,'')!='legacy'"
     project_filter = " AND id=?" if scoped else ""
     params = (int(assigned_project_id),) if scoped else ()
     df = read_sql_query(
@@ -273,6 +273,14 @@ with st.sidebar:
         st.rerun()
 
 st.title("نظام إدارة تكاليف ومستهلكات المعدات والمركبات")
+if IS_POSTGRES:
+    st.caption("قاعدة البيانات المتصلة: PostgreSQL")
+else:
+    st.warning(
+        "التطبيق يعمل حاليًا على SQLite وليس Supabase. عند النشر على "
+        "Streamlit Community Cloud أضف DATABASE_URL و"
+        "SIAC_REQUIRE_DATABASE_URL=true إلى Secrets ثم أعد تشغيل التطبيق."
+    )
 
 tab_dashboard, tab_entry, tab_admin, tab_review, tab_reports, tab_print = st.tabs(
     ["لوحة المتابعة", "تسجيل الحركة", "المشروعات والمعدات", "المراجعة والاعتماد", "التقارير", "نماذج الطباعة"]
@@ -283,18 +291,35 @@ with tab_dashboard:
     scope_id = None if is_admin else int(authenticated["project_id"])
     if is_admin:
         kpis = [
-            ("المعدات", con.execute("SELECT COUNT(*) FROM equipment WHERE source!='legacy'").fetchone()[0]),
-            ("المشروعات", con.execute("SELECT COUNT(*) FROM projects WHERE source!='legacy'").fetchone()[0]),
+            ("المعدات", con.execute("SELECT COUNT(*) FROM equipment WHERE COALESCE(source,'')!='legacy'").fetchone()[0]),
+            ("المشروعات", con.execute("SELECT COUNT(*) FROM projects WHERE COALESCE(source,'')!='legacy'").fetchone()[0]),
             ("حركات الوقود", con.execute("SELECT COUNT(*) FROM fuel").fetchone()[0]),
             ("حركات قطع الغيار", con.execute("SELECT COUNT(*) FROM parts").fetchone()[0]),
         ]
     else:
         kpis = [
-            ("المعدات", con.execute("SELECT COUNT(*) FROM equipment WHERE source!='legacy' AND project_id=?", (scope_id,)).fetchone()[0]),
-            ("المشروعات", con.execute("SELECT COUNT(*) FROM projects WHERE source!='legacy' AND active=1 AND id=?", (scope_id,)).fetchone()[0]),
+            ("المعدات", con.execute("SELECT COUNT(*) FROM equipment WHERE COALESCE(source,'')!='legacy' AND project_id=?", (scope_id,)).fetchone()[0]),
+            ("المشروعات", con.execute("SELECT COUNT(*) FROM projects WHERE COALESCE(source,'')!='legacy' AND active=1 AND id=?", (scope_id,)).fetchone()[0]),
             ("حركات الوقود", con.execute("SELECT COUNT(*) FROM fuel WHERE project_id=?", (scope_id,)).fetchone()[0]),
             ("حركات قطع الغيار", con.execute("SELECT COUNT(*) FROM parts WHERE project_id=?", (scope_id,)).fetchone()[0]),
         ]
+    if is_admin and IS_POSTGRES and not any(value for _, value in kpis[:2]):
+        raw_counts = con.execute(
+            "SELECT (SELECT COUNT(*) FROM equipment), "
+            "(SELECT COUNT(*) FROM projects)"
+        ).fetchone()
+        if raw_counts[0] or raw_counts[1]:
+            st.warning(
+                "توجد سجلات معدات أو مشروعات في PostgreSQL لكنها غير ظاهرة "
+                "في لوحة المتابعة لأنها مصنفة كسجلات قديمة. راجع مصدر السجلات "
+                "من صفحة إدارة المعدات والمشروعات."
+            )
+        else:
+            st.error(
+                "اتصال PostgreSQL نشط، لكن جدولي المعدات والمشروعات فارغان. "
+                "تحقق أن DATABASE_URL في أسرار Streamlit يشير إلى قاعدة "
+                "Supabase التي نُقلت إليها البيانات."
+            )
     con.close()
     cols = st.columns(4)
     for col, (label, value) in zip(cols, kpis):
@@ -473,10 +498,31 @@ def render_admin_page():
                 st.session_state["fleet_import_notice"] = result
                 st.rerun()
         else:
-            st.warning(
-                "لم يُعثر على fleet_data.json. شغّل extract_fleet.py "
-                "لاستخراج البيانات من ملف قاعدة المعدات أولاً."
-            )
+            con = connect()
+            equipment_count = con.execute(
+                "SELECT COUNT(*) FROM equipment"
+            ).fetchone()[0]
+            project_count = con.execute(
+                "SELECT COUNT(*) FROM projects"
+            ).fetchone()[0]
+            con.close()
+            if equipment_count or project_count:
+                st.info(
+                    f"ملف fleet_data.json غير مرفق، لكن قاعدة البيانات تحتوي "
+                    f"{equipment_count:,} معدة و{project_count:,} مشروع. "
+                    "الملف مطلوب لمزامنة مصدر XLSM فقط، وليس لعرض البيانات."
+                )
+            elif IS_POSTGRES:
+                st.warning(
+                    "اتصال PostgreSQL نشط، لكن جداول المعدات والمشروعات فارغة. "
+                    "تحقق من نقل البيانات إلى قاعدة Supabase هذه."
+                )
+            else:
+                st.warning(
+                    "لا يوجد fleet_data.json وقاعدة SQLite الحالية فارغة. "
+                    "على Streamlit Community Cloud تأكد من ضبط DATABASE_URL "
+                    "في Secrets."
+                )
 
         con = connect()
         legacy_count = con.execute(

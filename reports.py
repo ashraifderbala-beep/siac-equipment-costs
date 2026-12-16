@@ -14,7 +14,7 @@ def monthly_records(con, month, project_id=None):
             LEFT JOIN projects p ON p.id=f.project_id
             WHERE substr(f.date,1,7)=?
               AND (CAST(? AS BIGINT) IS NULL OR f.project_id=?)
-              AND e.source!='legacy'
+              AND COALESCE(e.source,'')!='legacy'
             ORDER BY f.date,e.equipment_code,f.id
         """,
         "الزيوت": """
@@ -27,7 +27,7 @@ def monthly_records(con, month, project_id=None):
             LEFT JOIN projects p ON p.id=o.project_id
             WHERE substr(o.date,1,7)=?
               AND (CAST(? AS BIGINT) IS NULL OR o.project_id=?)
-              AND e.source!='legacy'
+              AND COALESCE(e.source,'')!='legacy'
             ORDER BY o.date,e.equipment_code
         """,
         "قطع الغيار": """
@@ -40,7 +40,7 @@ def monthly_records(con, month, project_id=None):
             LEFT JOIN projects pr ON pr.id=p.project_id
             WHERE substr(p.date,1,7)=?
               AND (CAST(? AS BIGINT) IS NULL OR p.project_id=?)
-              AND e.source!='legacy'
+              AND COALESCE(e.source,'')!='legacy'
             ORDER BY p.date,e.equipment_code
         """,
         "كارت التشغيل": """
@@ -53,7 +53,7 @@ def monthly_records(con, month, project_id=None):
             LEFT JOIN projects p ON p.id=c.project_id
             WHERE substr(c.date,1,7)=?
               AND (CAST(? AS BIGINT) IS NULL OR c.project_id=?)
-              AND e.source!='legacy'
+              AND COALESCE(e.source,'')!='legacy'
             ORDER BY c.date,e.equipment_code
         """,
     }
