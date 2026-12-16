@@ -412,27 +412,34 @@ with tab_entry:
                     st.success("تم حفظ حركة الزيوت والشحوم.")
 
             elif movement_type == "قطع الغيار والإصلاحات":
-                with st.form("parts_form"):
-                    c1, c2, c3 = st.columns(3)
-                    move_date = c1.date_input("التاريخ", value=date.today())
-                    description = c2.text_input("بيان قطعة الغيار / الإصلاح")
-                    source = c3.selectbox("جهة الصرف", ["المخزن","كارت توتال","مورد","ورشة خارجية","أخرى"])
-                    c1, c2, c3 = st.columns(3)
-                    issue_no = c1.text_input("رقم أمر الصرف")
-                    quantity = c2.number_input("العدد", min_value=0.0, step=1.0)
-                    unit_price = c3.number_input("سعر الوحدة", min_value=0.0, step=1.0)
-                    external_repair = st.number_input("الإصلاحات الخارجية", min_value=0.0, step=1.0)
-                    st.metric("تكلفة قطع الغيار", f"{quantity * unit_price:,.2f}")
-                    if st.form_submit_button("حفظ الحركة", disabled=not can_enter):
-                        con = connect()
-                        con.execute(
-                            "INSERT INTO parts(equipment_id,project_id,date,description,source,issue_no,quantity,unit_price,parts_cost,external_repair,created_at) "
-                            "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                            (equipment_id, project_id, str(move_date), description, source, issue_no, quantity, unit_price, quantity * unit_price, external_repair, str(date.today())),
-                        )
-                        con.commit()
-                        con.close()
-                        st.success("تم حفظ حركة قطع الغيار والإصلاحات.")
+                c1, c2, c3 = st.columns(3)
+                move_date = c1.date_input("التاريخ", value=date.today())
+                description = c2.text_input("بيان قطعة الغيار / الإصلاح")
+                source = c3.selectbox("جهة الصرف", ["المخزن","كارت توتال","مورد","ورشة خارجية","أخرى"])
+                c1, c2, c3 = st.columns(3)
+                issue_no = c1.text_input("رقم أمر الصرف")
+                quantity = c2.number_input("العدد", min_value=0.0, step=1.0)
+                unit_price = c3.number_input("سعر الوحدة", min_value=0.0, step=1.0)
+                external_repair = st.number_input("الإصلاحات الخارجية", min_value=0.0, step=1.0)
+                parts_cost = quantity * unit_price
+                total_cost = parts_cost + external_repair
+                metric_col1, metric_col2 = st.columns(2)
+                metric_col1.metric("تكلفة قطع الغيار", f"{parts_cost:,.2f}")
+                metric_col2.metric("الإجمالي شامل الإصلاحات", f"{total_cost:,.2f}")
+                if st.button(
+                    "حفظ الحركة",
+                    key="save_parts_movement",
+                    disabled=not can_enter,
+                ):
+                    con = connect()
+                    con.execute(
+                        "INSERT INTO parts(equipment_id,project_id,date,description,source,issue_no,quantity,unit_price,parts_cost,external_repair,created_at) "
+                        "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                        (equipment_id, project_id, str(move_date), description, source, issue_no, quantity, unit_price, parts_cost, external_repair, str(date.today())),
+                    )
+                    con.commit()
+                    con.close()
+                    st.success("تم حفظ حركة قطع الغيار والإصلاحات.")
 
             else:
                 with st.form("operating_form"):

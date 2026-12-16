@@ -9,8 +9,8 @@ import fleet_import
 from streamlit.testing.v1 import AppTest
 
 
-class OilEntryTests(unittest.TestCase):
-    def test_oil_total_updates_before_save_and_saved_total_is_correct(self):
+class EntryTotalTests(unittest.TestCase):
+    def test_oil_and_parts_totals_update_before_save(self):
         keys = (
             "DATABASE_URL",
             "SIAC_REQUIRE_DATABASE_URL",
@@ -22,7 +22,7 @@ class OilEntryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as temp_dir:
                 os.environ["DATABASE_URL"] = ""
                 os.environ["SIAC_REQUIRE_DATABASE_URL"] = ""
-                os.environ["SIAC_DB_PATH"] = str(Path(temp_dir) / "oil-test.db")
+                os.environ["SIAC_DB_PATH"] = str(Path(temp_dir) / "entry-totals.db")
                 os.environ["FLEET_DATA_PATH"] = str(
                     Path(temp_dir) / "missing-fleet.json"
                 )
@@ -90,6 +90,43 @@ class OilEntryTests(unittest.TestCase):
                 ).fetchone()
                 con.close()
                 self.assertEqual(tuple(saved), (6.0, 182.63, 1095.78))
+
+                next(
+                    widget for widget in app.radio
+                    if widget.label == "نوع الحركة"
+                ).set_value("قطع الغيار والإصلاحات")
+                app.run(timeout=60)
+                next(
+                    widget for widget in app.number_input
+                    if widget.label == "العدد"
+                ).set_value(2.0)
+                next(
+                    widget for widget in app.number_input
+                    if widget.label == "سعر الوحدة"
+                ).set_value(50.0)
+                next(
+                    widget for widget in app.number_input
+                    if widget.label == "الإصلاحات الخارجية"
+                ).set_value(20.0)
+                app.run(timeout=60)
+
+                metrics = {metric.label: metric.value for metric in app.metric}
+                self.assertEqual(metrics["تكلفة قطع الغيار"], "100.00")
+                self.assertEqual(metrics["الإجمالي شامل الإصلاحات"], "120.00")
+                con = db.connect()
+                self.assertEqual(
+                    con.execute("SELECT COUNT(*) FROM parts").fetchone()[0], 0
+                )
+                con.close()
+
+                app.button(key="save_parts_movement").click().run(timeout=60)
+                self.assertFalse(app.exception)
+                con = db.connect()
+                saved = con.execute(
+                    "SELECT quantity,unit_price,parts_cost,external_repair FROM parts"
+                ).fetchone()
+                con.close()
+                self.assertEqual(tuple(saved), (2.0, 50.0, 100.0, 20.0))
         finally:
             for key, value in previous_values.items():
                 if value is None:
