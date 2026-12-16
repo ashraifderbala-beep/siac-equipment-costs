@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: siac-equipment-costs
+    runtime: python
+    plan: starter
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: streamlit run app.py --server.address 0.0.0.0 --server.port $PORT
+    healthCheckPath: /_stcore/health
+    disk:
+      name: siac-persistent-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: SIAC_DB_PATH
+        value: /var/data/siac_costs.db
+      - key: FLEET_DATA_PATH
+        value: /var/data/fleet_data.json
+      - key: COMPANY_PRINT_TEMPLATE
+        value: /var/data/company_print_templates.xlsx
+      - key: SIAC_ALLOW_INITIAL_ADMIN_SETUP
+        value: "false"

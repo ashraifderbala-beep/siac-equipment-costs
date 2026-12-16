@@ -1,0 +1,40 @@
+# Python runtime and virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Local databases and SQLite sidecar/journal files
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+
+# Fleet source data and company workbooks
+fleet_data.json
+*.xls
+*.xlsx
+*.xlsm
+*.xlsb
+~$*
+
+# Generated files, logs, backups, and test/tool caches
+*.log
+*.tmp
+*.bak
+*.backup
+*.pdf
+*.zip
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
